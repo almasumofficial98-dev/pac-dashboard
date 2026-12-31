@@ -144,6 +144,9 @@ class CycleSummary {
   final int nonPeriodLogDays;
   final int notesCount;
 
+  /// True only when at least 2 period start dates exist and the pattern is irregular.
+  bool get isIrregular => regularity == RegularityStatus.irregular;
+
   /// Returns estimated phase for any calendar [date] relative to known cycle history.
   CyclePhase phaseForDate(DateTime date) {
     final target = normalizeDate(date);
@@ -333,18 +336,12 @@ CycleSummary computeCycleSummary(
     variation = lengths.last - lengths.first;
     final hasOutOfRange = intervals.any((i) => !i.isTypical);
 
-    if (intervals.length >= 2) {
-      if (hasOutOfRange || variation > 7) {
-        regularity = RegularityStatus.irregular;
-      } else if (variation > 4) {
-        regularity = RegularityStatus.slightlyVaried;
-      } else {
-        regularity = RegularityStatus.regular;
-      }
-    } else if (hasOutOfRange) {
+    if (hasOutOfRange || variation > 7) {
       regularity = RegularityStatus.irregular;
+    } else if (variation > 4) {
+      regularity = RegularityStatus.slightlyVaried;
     } else {
-      regularity = RegularityStatus.notEnoughData;
+      regularity = RegularityStatus.regular;
     }
   }
 

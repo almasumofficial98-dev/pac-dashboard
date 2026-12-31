@@ -3,18 +3,20 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/cycle_repository.dart';
 import '../models/menses_entry.dart';
+import '../services/excel_export_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/cycle_stats.dart';
 import '../widgets/entry_editor_sheet.dart';
 import '../widgets/month_calendar.dart';
-import 'care_tab.dart';
+import '../widgets/phase_3d_visual.dart';
+import 'care_page.dart';
 import 'home_tab.dart';
 
-enum _HistoryFilter { all, bleeding, startEnd, symptoms, notes }
+enum _HistoryFilter { all, bleeding, startEnd, feels, notes }
 
 enum _MenuAction { privacy, clearAll }
 
-/// Main app shell with four comfortable tabs: Home, Calendar, Care, History.
+/// Playful 3-tab app shell: Home, Calendar, and History (with Excel export).
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.repository});
 
@@ -27,6 +29,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _tabIndex = 0;
   bool _loading = true;
+  bool _exporting = false;
   String? _loadError;
   _HistoryFilter _historyFilter = _HistoryFilter.all;
 
@@ -62,28 +65,29 @@ class _HomeShellState extends State<HomeShell> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _loadError = 'Could not read local database: $error';
+        _loadError = 'Could not read local data: $error';
       });
     }
   }
 
   Future<void> _openEditor({
     required DateTime date,
-    bool allowDateChange = false,
+    bool showCalendarInitially = true,
   }) async {
     final normalized = normalizeDate(date);
-    final existing = _entriesByKey[formatDateKey(normalized)];
+    final map = _entriesByKey;
     final result = await EntryEditorSheet.show(
       context,
       date: normalized,
-      existingEntry: existing,
-      allowDateChange: allowDateChange,
+      existingEntriesByKey: map,
+      showCalendarInitially: showCalendarInitially,
     );
 
     if (result == null || !mounted) return;
 
     if (result.deleted) {
-      await _deleteEntryWithUndo(normalized, existing);
+      final target = result.deletedDate ?? normalized;
+      await _deleteEntryWithUndo(target, map[formatDateKey(target)]);
       return;
     }
 
@@ -109,7 +113,7 @@ class _HomeShellState extends State<HomeShell> {
       ..clearSnackBars()
       ..showSnackBar(
         SnackBar(
-          content: Text('Removed ${DateFormat('d MMM yyyy').format(date)}'),
+          content: Text('Removed ${DateFormat('d MMM').format(date)}'),
           action: SnackBarAction(
             label: 'Undo',
             onPressed: () async {
@@ -121,24 +125,50 @@ class _HomeShellState extends State<HomeShell> {
       );
   }
 
+  Future<void> _exportExcel(CycleSummary summary) async {
+    if (_entries.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Log at least one day first to export.')),
+      );
+      return;
+    }
+    setState(() => _exporting = true);
+    try {
+      await ExcelExportService.exportAndShare(_entries, summary);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Export failed: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  void _openCarePage(CycleSummary summary) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CarePage(summary: summary),
+      ),
+    );
+  }
+
   Future<void> _showPrivacyDialog() {
     return showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         icon: const Icon(Icons.lock_outline, color: AppColors.rose),
-        title: const Text('Local-first & offline'),
+        title: const Text('100% private & offline'),
         content: const Text(
-          'All dates, Start/End tags, symptoms, moods, notes, and wellness guides '
-          'live strictly on your device inside a local SQLite database.\n\n'
-          '• No account or sign-in\n'
-          '• No cloud sync or analytics\n'
-          '• Zero INTERNET permission in the release APK\n'
-          '• Android Auto Backup & device transfer disabled',
+          'Your logs live only inside this phone (local SQLite).\n\n'
+          '• No cloud or sign-in\n'
+          '• Zero INTERNET permission\n'
+          '• Backups disabled',
         ),
         actions: [
           FilledButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Got it'),
+            child: const Text('Nice!'),
           ),
         ],
       ),
@@ -149,14 +179,12 @@ class _HomeShellState extends State<HomeShell> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Clear all local data?'),
-        content: const Text(
-          'This permanently deletes every logged date, bleeding tag, symptom, mood, and note from this device.',
-        ),
+        title: const Text('Start fresh?'),
+        content: const Text('This removes all logged days from this phone.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
+            child: const Text('Keep data'),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
@@ -164,7 +192,7 @@ class _HomeShellState extends State<HomeShell> {
               foregroundColor: Theme.of(context).colorScheme.onError,
             ),
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Delete all'),
+            child: const Text('Clear all'),
           ),
         ],
       ),
@@ -175,13 +203,13 @@ class _HomeShellState extends State<HomeShell> {
     await _reloadEntries();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('All local entries cleared.')),
+      const SnackBar(content: Text('All cleared.')),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final titles = const <String>['CycleNote', 'Calendar', 'Care & Food', 'History'];
+    final titles = const <String>['CycleNote', 'Calendar', 'History'];
     final today = normalizeDate(DateTime.now());
     final summary = computeCycleSummary(_entries, asOfDate: today);
     final todayEntry = _entriesByKey[formatDateKey(today)];
@@ -202,13 +230,13 @@ class _HomeShellState extends State<HomeShell> {
               child: const Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.lock_outline, size: 13, color: AppColors.rose),
+                  Icon(Icons.lock_rounded, size: 13, color: AppColors.rose),
                   SizedBox(width: 4),
                   Text(
-                    'Offline',
+                    'Private',
                     style: TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                       color: AppColors.ink,
                     ),
                   ),
@@ -229,8 +257,8 @@ class _HomeShellState extends State<HomeShell> {
               PopupMenuItem(
                 value: _MenuAction.privacy,
                 child: ListTile(
-                  leading: Icon(Icons.privacy_tip_outlined),
-                  title: Text('Privacy & offline info'),
+                  leading: Icon(Icons.lock_outline),
+                  title: Text('Privacy info'),
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
@@ -256,26 +284,27 @@ class _HomeShellState extends State<HomeShell> {
                     HomeTab(
                       summary: summary,
                       todayEntry: todayEntry,
-                      onLogToday: () => _openEditor(date: today, allowDateChange: true),
-                      onOpenCare: () => setState(() => _tabIndex = 2),
-                      onOpenHistory: () => setState(() => _tabIndex = 3),
+                      onLogDay: () => _openEditor(
+                        date: today,
+                        showCalendarInitially: true,
+                      ),
+                      onOpenCarePage: () => _openCarePage(summary),
                     ),
                     _buildCalendarTab(context, summary),
-                    CareTab(summary: summary),
                     _buildHistoryTab(context, summary),
                   ],
                 ),
-      floatingActionButton: _tabIndex == 2
+      floatingActionButton: _tabIndex == 0
           ? null
           : FloatingActionButton.extended(
               onPressed: () => _openEditor(
                 date: _tabIndex == 1 ? _selectedDate : today,
-                allowDateChange: true,
+                showCalendarInitially: true,
               ),
               backgroundColor: AppColors.rose,
               foregroundColor: Colors.white,
-              icon: const Icon(Icons.add),
-              label: const Text('Log day'),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Add'),
             ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
@@ -283,22 +312,17 @@ class _HomeShellState extends State<HomeShell> {
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
+            selectedIcon: Icon(Icons.home_rounded),
             label: 'Home',
           ),
           NavigationDestination(
             icon: Icon(Icons.calendar_month_outlined),
-            selectedIcon: Icon(Icons.calendar_month),
+            selectedIcon: Icon(Icons.calendar_month_rounded),
             label: 'Calendar',
           ),
           NavigationDestination(
-            icon: Icon(Icons.spa_outlined),
-            selectedIcon: Icon(Icons.spa),
-            label: 'Care',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.notes_outlined),
-            selectedIcon: Icon(Icons.notes),
+            icon: Icon(Icons.history_rounded),
+            selectedIcon: Icon(Icons.history_rounded),
             label: 'History',
           ),
         ],
@@ -329,7 +353,7 @@ class _HomeShellState extends State<HomeShell> {
           },
           onDateSelected: (date) {
             setState(() => _selectedDate = date);
-            _openEditor(date: date);
+            _openEditor(date: date, showCalendarInitially: false);
           },
         ),
         const SizedBox(height: 12),
@@ -338,7 +362,7 @@ class _HomeShellState extends State<HomeShell> {
           entry: selectedEntry,
           phase: phase,
           chance: chance,
-          onEdit: () => _openEditor(date: _selectedDate),
+          onEdit: () => _openEditor(date: _selectedDate, showCalendarInitially: true),
         ),
       ],
     );
@@ -350,67 +374,97 @@ class _HomeShellState extends State<HomeShell> {
         _HistoryFilter.all => true,
         _HistoryFilter.bleeding => entry.isPeriod,
         _HistoryFilter.startEnd => entry.isBleedingStart || entry.isBleedingEnd,
-        _HistoryFilter.symptoms => entry.hasSymptoms || entry.hasMoods,
+        _HistoryFilter.feels => entry.hasSymptoms || entry.hasMoods,
         _HistoryFilter.notes => entry.hasNote,
       };
     }).toList();
 
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: summary.intervals.isNotEmpty
+                    ? Text(
+                        '${summary.averageCycleLength ?? '—'}d cycle · '
+                        '${summary.averageGapBetweenPeriods ?? '—'}d gap',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.sage,
+                        ),
+                      )
+                    : Text(
+                        '${_entries.length} logged',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.mutedInk,
+                        ),
+                      ),
+              ),
+              FilledButton.tonalIcon(
+                onPressed: _exporting ? null : () => _exportExcel(summary),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.sageSoft,
+                  foregroundColor: AppColors.sage,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                icon: _exporting
+                    ? const SizedBox(
+                        width: 15,
+                        height: 15,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.table_view_rounded, size: 18),
+                label: const Text(
+                  'Save as Excel',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                ),
+              ),
+            ],
+          ),
+        ),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
           child: Row(
             children: [
               _filterChip('All', _HistoryFilter.all),
               const SizedBox(width: 8),
-              _filterChip('Bleeding', _HistoryFilter.bleeding),
+              _filterChip('Bleed', _HistoryFilter.bleeding),
               const SizedBox(width: 8),
               _filterChip('Start / End', _HistoryFilter.startEnd),
               const SizedBox(width: 8),
-              _filterChip('Symptoms & mood', _HistoryFilter.symptoms),
+              _filterChip('Feels', _HistoryFilter.feels),
               const SizedBox(width: 8),
-              _filterChip('With notes', _HistoryFilter.notes),
+              _filterChip('Notes', _HistoryFilter.notes),
             ],
           ),
         ),
-        if (summary.intervals.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: AppColors.sageSoft,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.sage.withValues(alpha: 0.2)),
-              ),
-              child: Text(
-                'Avg cycle: ${summary.averageCycleLength ?? '—'}d  •  '
-                'Avg middle gap: ${summary.averageGapBetweenPeriods ?? '—'}d  •  '
-                '${summary.regularity.label}',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.sage,
-                ),
-              ),
-            ),
-          ),
         Expanded(
           child: filtered.isEmpty
               ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Text(
-                      _entries.isEmpty
-                          ? 'No dates logged yet.\nTap "Log day" or pick a date on the calendar.'
-                          : 'No entries match this filter.',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: AppColors.mutedInk,
-                          ),
-                    ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Phase3DOrb(phase: CyclePhase.unknown, size: 112),
+                      const SizedBox(height: 8),
+                      Text(
+                        _entries.isEmpty
+                            ? 'Nothing logged yet'
+                            : 'No match here',
+                        style: const TextStyle(
+                          color: AppColors.mutedInk,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
                 )
               : ListView.separated(
@@ -421,7 +475,10 @@ class _HomeShellState extends State<HomeShell> {
                     final entry = filtered[index];
                     return _HistoryTile(
                       entry: entry,
-                      onTap: () => _openEditor(date: entry.date),
+                      onTap: () => _openEditor(
+                        date: entry.date,
+                        showCalendarInitially: false,
+                      ),
                       onDelete: () => _deleteEntryWithUndo(entry.date, entry),
                     );
                   },
@@ -470,37 +527,34 @@ class _SelectedDayCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          DateFormat('EEE, d MMMM yyyy').format(date),
+                          DateFormat('EEE, d MMM').format(date),
                           style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
-                        const SizedBox(height: 3),
-                        Text(
-                          phase == CyclePhase.unknown
-                              ? 'No cycle phase estimate yet'
-                              : '${phase.label} • Conceive: ${chance.label}',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: phase == CyclePhase.fertile ||
-                                    phase == CyclePhase.ovulation
-                                ? AppColors.sage
-                                : AppColors.mutedInk,
-                            fontWeight: FontWeight.w600,
+                        if (phase != CyclePhase.unknown)
+                          Text(
+                            '${phase.label} · ${chance.label}',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: phase == CyclePhase.fertile ||
+                                      phase == CyclePhase.ovulation
+                                  ? AppColors.sage
+                                  : AppColors.mutedInk,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        ),
                       ],
                     ),
                   ),
                   TextButton(
                     onPressed: onEdit,
-                    child: Text(e == null ? 'Add' : 'Edit'),
+                    child: Text(e == null ? 'Add' : 'Tweak'),
                   ),
                 ],
               ),
@@ -512,7 +566,7 @@ class _SelectedDayCard extends StatelessWidget {
                   children: [
                     if (e.isPeriod)
                       _MiniPill(
-                        label: '${e.bleedingTag.label} • ${e.flow.label}',
+                        label: '${e.bleedingTag.shortLabel} · ${e.flow.label}',
                         bg: e.isBleedingEnd ? AppColors.ink : AppColors.roseSoft,
                         fg: e.isBleedingEnd ? Colors.white : AppColors.roseDark,
                       ),
@@ -536,12 +590,6 @@ class _SelectedDayCard extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(e.note, style: theme.textTheme.bodyMedium),
                 ],
-              ] else ...[
-                const SizedBox(height: 6),
-                Text(
-                  'No entry logged for this date.',
-                  style: theme.textTheme.bodySmall?.copyWith(color: AppColors.mutedInk),
-                ),
               ],
             ],
           ),
@@ -595,21 +643,15 @@ class _HistoryTile extends StatelessWidget {
                 backgroundColor: avatarBg,
                 foregroundColor: avatarFg,
                 child: entry.isBleedingStart
-                    ? const Text(
-                        'S',
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      )
+                    ? const Text('S', style: TextStyle(fontWeight: FontWeight.w800))
                     : entry.isBleedingEnd
-                        ? const Text(
-                            'E',
-                            style: TextStyle(fontWeight: FontWeight.w800),
-                          )
+                        ? const Text('E', style: TextStyle(fontWeight: FontWeight.w800))
                         : Icon(
                             entry.isPeriod
-                                ? Icons.water_drop_outlined
+                                ? Icons.water_drop_rounded
                                 : entry.hasSymptoms
-                                    ? Icons.healing_outlined
-                                    : Icons.edit_note,
+                                    ? Icons.healing_rounded
+                                    : Icons.edit_note_rounded,
                             size: 20,
                           ),
               ),
@@ -621,7 +663,7 @@ class _HistoryTile extends StatelessWidget {
                     Text(
                       DateFormat('EEE, d MMM yyyy').format(entry.date),
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                     const SizedBox(height: 5),
@@ -631,7 +673,7 @@ class _HistoryTile extends StatelessWidget {
                       children: [
                         if (entry.isPeriod)
                           _MiniPill(
-                            label: '${entry.bleedingTag.shortLabel} • ${entry.flow.label}',
+                            label: '${entry.bleedingTag.shortLabel} · ${entry.flow.label}',
                             bg: entry.isBleedingEnd
                                 ? AppColors.ink
                                 : AppColors.roseSoft,
@@ -664,7 +706,6 @@ class _HistoryTile extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: AppColors.ink,
-                            height: 1.35,
                           ),
                         ),
                       ),
@@ -672,9 +713,9 @@ class _HistoryTile extends StatelessWidget {
                 ),
               ),
               IconButton(
-                tooltip: 'Delete entry',
+                tooltip: 'Remove entry',
                 onPressed: onDelete,
-                icon: const Icon(Icons.delete_outline, size: 20),
+                icon: const Icon(Icons.delete_outline_rounded, size: 20),
               ),
             ],
           ),
@@ -723,7 +764,7 @@ class _ErrorView extends StatelessWidget {
           children: [
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: 12),
-            FilledButton(onPressed: onRetry, child: const Text('Retry')),
+            FilledButton(onPressed: onRetry, child: const Text('Try again')),
           ],
         ),
       ),

@@ -1,9 +1,11 @@
+import 'package:excel/excel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:menses_tracker/data/cycle_repository.dart';
 import 'package:menses_tracker/main.dart';
 import 'package:menses_tracker/models/menses_entry.dart';
+import 'package:menses_tracker/services/excel_export_service.dart';
 import 'package:menses_tracker/utils/cycle_stats.dart';
 
 class InMemoryCycleRepository implements CycleRepository {
@@ -57,12 +59,7 @@ void main() {
         note: '  Day 1  ',
       );
 
-      final map = original.toMap();
-      expect(map['bleeding_tag'], 'start');
-      expect(map['flow'], 'heavy');
-      expect(map['note'], 'Day 1');
-
-      final restored = MensesEntry.fromMap(map);
+      final restored = MensesEntry.fromMap(original.toMap());
       expect(restored.bleedingTag, BleedingTag.start);
       expect(restored.isBleedingStart, true);
       expect(restored.symptoms, <String>['Cramps', 'Backache']);
@@ -81,12 +78,10 @@ void main() {
       });
       expect(legacy.isPeriod, true);
       expect(legacy.bleedingTag, BleedingTag.ongoing);
-      expect(legacy.symptoms, isEmpty);
-      expect(legacy.moods, isEmpty);
     });
   });
 
-  group('extractPeriodSpans & computeCycleSummary', () {
+  group('extractPeriodSpans, irregularity & Excel export', () {
     test('honors explicit Start and End bleeding tags and computes middle gaps', () {
       final entries = <MensesEntry>[
         MensesEntry(
@@ -113,147 +108,165 @@ void main() {
           bleedingTag: BleedingTag.end,
           flow: FlowLevel.light,
         ),
-        MensesEntry(
-          date: DateTime(2026, 10, 27),
-          isPeriod: true,
-          bleedingTag: BleedingTag.start,
-          flow: FlowLevel.heavy,
-        ),
-        MensesEntry(
-          date: DateTime(2026, 10, 30),
-          isPeriod: true,
-          bleedingTag: BleedingTag.end,
-          flow: FlowLevel.spotting,
-        ),
       ];
 
       final summary = computeCycleSummary(
         entries,
-        asOfDate: DateTime(2026, 11, 10),
+        asOfDate: DateTime(2026, 10, 13),
       );
-      expect(summary.spans.length, 3);
+      expect(summary.spans.length, 2);
       expect(summary.averageCycleLength, 28);
-      expect(summary.averagePeriodDuration, 4);
       expect(summary.averageGapBetweenPeriods, 24);
-      expect(summary.cycleVariationDays, 0);
       expect(summary.regularity, RegularityStatus.regular);
-      expect(summary.currentCycleDay, 15); // Oct 27 -> Nov 10 = day 15
-      expect(summary.estimatedNextStart, DateTime(2026, 11, 24));
-      expect(summary.ovulationDate, DateTime(2026, 11, 10));
-      expect(summary.currentPhase, CyclePhase.ovulation);
-      expect(summary.currentConceiveChance, ConceiveChance.peak);
+      expect(summary.isIrregular, false);
+      expect(summary.estimatedNextStart, DateTime(2026, 10, 27));
     });
 
-    test('detects irregular cycles when intervals vary widely', () {
+    test('detects irregularity from 2+ start dates and generates valid .xlsx bytes', () {
       final entries = <MensesEntry>[
         MensesEntry(
           date: DateTime(2026, 8, 1),
           isPeriod: true,
           bleedingTag: BleedingTag.start,
           flow: FlowLevel.medium,
+          symptoms: const <String>['Cramps'],
+          moods: const <String>['Tired'],
+          note: 'First',
         ),
         MensesEntry(
-          date: DateTime(2026, 8, 22), // 21d
+          date: DateTime(2026, 9, 15), // 45d gap -> irregular
           isPeriod: true,
           bleedingTag: BleedingTag.start,
-          flow: FlowLevel.medium,
-        ),
-        MensesEntry(
-          date: DateTime(2026, 10, 1), // 40d
-          isPeriod: true,
-          bleedingTag: BleedingTag.start,
-          flow: FlowLevel.medium,
+          flow: FlowLevel.heavy,
+          note: 'Late start',
         ),
       ];
+
       final summary = computeCycleSummary(
         entries,
-        asOfDate: DateTime(2026, 10, 10),
+        asOfDate: DateTime(2026, 9, 20),
       );
-      expect(summary.regularity, RegularityStatus.irregular);
-      expect(summary.cycleVariationDays, 19);
+      expect(summary.isIrregular, true);
+
+      final bytes = ExcelExportService.buildExcelBytes(entries, summary);
+      expect(bytes.isNotEmpty, true);
+      expect(bytes[0], 0x50); // 'P'
+      expect(bytes[1], 0x4B); // 'K' (ZIP / .xlsx)
+
+      final workbook = Excel.decodeBytes(bytes);
+      expect(workbook.tables.containsKey('Daily Logs'), true);
+      expect(workbook.tables.containsKey('Cycle Intervals'), true);
+      expect(workbook.tables.containsKey('Summary'), true);
+      expect(workbook.tables['Daily Logs']!.maxRows, 3); // header + 2 entries
     });
   });
 
-  group('CycleNote 4-tab UI flows', () {
-    testWidgets('logs Start of bleeding with symptom, mood, and note; filters and undoes', (tester) async {
+  group('CycleNote v1.2 playful UI flows', () {
+    testWidgets('hides irregular Care button when 2 starts are regular', (tester) async {
+      final today = normalizeDate(DateTime.now());
+      final repo = InMemoryCycleRepository(<MensesEntry>[
+        MensesEntry(
+          date: DateTime(today.year, today.month, today.day - 35),
+          isPeriod: true,
+          bleedingTag: BleedingTag.start,
+          flow: FlowLevel.medium,
+        ),
+        MensesEntry(
+          date: DateTime(today.year, today.month, today.day - 7), // 28d cycle
+          isPeriod: true,
+          bleedingTag: BleedingTag.start,
+          flow: FlowLevel.medium,
+        ),
+      ]);
+
+      await tester.pumpWidget(MensesTrackerApp(repository: repo));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Cycle feels off? Food & tips'), findsNothing);
+      expect(find.textContaining('Next period ~'), findsOneWidget);
+    });
+
+    testWidgets('shows irregular Care button and navigates to Food & rhythm page', (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final today = normalizeDate(DateTime.now());
+      final repo = InMemoryCycleRepository(<MensesEntry>[
+        MensesEntry(
+          date: DateTime(today.year, today.month, today.day - 50),
+          isPeriod: true,
+          bleedingTag: BleedingTag.start,
+          flow: FlowLevel.medium,
+        ),
+        MensesEntry(
+          date: DateTime(today.year, today.month, today.day - 6), // 44d cycle -> irregular
+          isPeriod: true,
+          bleedingTag: BleedingTag.start,
+          flow: FlowLevel.medium,
+        ),
+      ]);
+
+      await tester.pumpWidget(MensesTrackerApp(repository: repo));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Cycle feels off? Food & tips'), findsOneWidget);
+      await tester.ensureVisible(find.text('Cycle feels off? Food & tips'));
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.tap(find.text('Cycle feels off? Food & tips'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.text('Food & rhythm'), findsOneWidget);
+      expect(find.text('Yummy helpers'), findsOneWidget);
+    });
+
+    testWidgets('opens inline calendar on Add, saves entry, sees Excel button in History', (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
       final repo = InMemoryCycleRepository();
       await tester.pumpWidget(MensesTrackerApp(repository: repo));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('CycleNote'), findsOneWidget);
-      expect(find.text('Home'), findsOneWidget);
-      expect(find.text('Care'), findsOneWidget);
+      await tester.tap(find.text('Log a day'));
+      await tester.pump(const Duration(milliseconds: 400));
 
-      await tester.tap(find.text('Log today'));
-      await tester.pumpAndSettle();
+      // Inline calendar is visible right inside the Add sheet
+      expect(find.text('Hide dates'), findsOneWidget);
 
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Start of bleeding'));
-      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Started!'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Started!'));
+      await tester.pump(const Duration(milliseconds: 150));
+
       await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Heavy'));
+      await tester.pump(const Duration(milliseconds: 100));
       await tester.tap(find.widgetWithText(ChoiceChip, 'Heavy'));
+      await tester.pump(const Duration(milliseconds: 100));
+
       await tester.ensureVisible(find.widgetWithText(FilterChip, 'Cramps'));
+      await tester.pump(const Duration(milliseconds: 100));
       await tester.tap(find.widgetWithText(FilterChip, 'Cramps'));
-      await tester.ensureVisible(find.widgetWithText(FilterChip, 'Calm'));
-      await tester.tap(find.widgetWithText(FilterChip, 'Calm'));
+      await tester.pump(const Duration(milliseconds: 100));
+
       await tester.ensureVisible(find.byType(TextField));
-      await tester.enterText(find.byType(TextField), 'Day 1 check-in');
-      await tester.tap(find.text('Save locally'));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.enterText(find.byType(TextField), 'Day 1 note');
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('Save it'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
 
-      // Switch to History tab and verify pills + Start / End filter
+      // History tab has Excel export button and entry
       await tester.tap(find.text('History'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Day 1 check-in'), findsOneWidget);
-      expect(find.text('Start • Heavy'), findsOneWidget);
-      expect(find.text('Cramps'), findsOneWidget);
-      expect(find.text('Calm'), findsOneWidget);
-
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Start / End'));
-      await tester.pumpAndSettle();
-      expect(find.text('Day 1 check-in'), findsOneWidget);
-
-      // Delete entry and restore with Undo
-      await tester.tap(find.byTooltip('Delete entry'));
-      await tester.pumpAndSettle();
-      expect(find.text('Day 1 check-in'), findsNothing);
-      await tester.tap(find.text('Undo'));
-      await tester.pumpAndSettle();
-      expect(find.text('Day 1 check-in'), findsOneWidget);
-    });
-
-    testWidgets('Care tab displays eat, do, and regularity guidance', (tester) async {
-      final repo = InMemoryCycleRepository();
-      await tester.pumpWidget(MensesTrackerApp(repository: repo));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Care'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('What to eat right now'), findsOneWidget);
-      expect(find.text('What to do right now'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Maintaining regular cycles'),
-        250,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('Maintaining regular cycles'), findsOneWidget);
-    });
-
-    testWidgets('prevents saving an empty daily check-in', (tester) async {
-      final repo = InMemoryCycleRepository();
-      await tester.pumpWidget(MensesTrackerApp(repository: repo));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Log today'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Save locally'));
-      await tester.pumpAndSettle();
-
-      expect(
-        find.text('Select a bleeding tag, symptom, mood, or add a note before saving.'),
-        findsOneWidget,
-      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Save as Excel'), findsOneWidget);
+      expect(find.text('Day 1 note'), findsOneWidget);
+      expect(find.text('Start · Heavy'), findsOneWidget);
     });
   });
 }

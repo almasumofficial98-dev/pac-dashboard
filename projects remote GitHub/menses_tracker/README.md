@@ -1,56 +1,24 @@
 # CycleNote
 
-A calm, **Android-only**, **completely local-first** Flutter women's health & menses tracker. No cloud, no accounts, no analytics, and zero `INTERNET` permission in the release APK.
+A playful, comforting, **Android-only**, **completely local-first** Flutter women's health & menses tracker. Minimal text, expressive animated 3D phase visuals, offline Excel (`.xlsx`) export, zero cloud, zero accounts, and zero `INTERNET` permission in the release APK.
 
-## Features
+## Features (v1.2.0)
 
-- **Home Dashboard**:
-  - Hero cycle-day progress ring showing the current **cycle day**, estimated **phase** (Menstrual, Follicular, Fertile window, Ovulation window, Luteal), **conception chance estimate**, and **countdown to next period**.
-  - **Metrics row**: Average cycle length (start-to-start), average **middle gap** between periods, and average bleeding duration.
-  - **Regularity status** & **Recent cycle intervals** showing each period stretch and the clean gap in between.
-  - **Today's check-in** card and a phase-aware **What to eat & do today** preview.
-- **Explicit Start & End of Bleeding Tags**:
-  - Mark any day as **No bleeding**, **Start of bleeding** (`S`), **Ongoing bleeding**, or **End of bleeding** (`E`), plus optional flow intensity (**Spotting, Light, Medium, Heavy**).
-- **Non-Period Days, Symptoms & Mood**:
-  - Track symptoms (**Cramps, Pelvic pain, Spotting, Bloating, Headache, Fatigue, Backache, Tender breasts, Nausea, Acne**), moods (**Calm, Happy, Energetic, Sensitive, Irritable, Anxious, Low, Tired**), and personal notes on **any** day.
-- **Calendar**:
-  - Monthly view with `S`/`E` start & end badges, flow-intensity fills, soft sage **fertile/ovulation** shading, and symptom/mood/note dots.
-- **Care & Food (100% Offline)**:
-  - Phase-tailored **what to eat** and **what to do** guides, practical **irregular cycle support** habits, and a clear **when to check with a doctor** list — bundled offline with zero network calls.
-- **History & Privacy**:
-  - Filterable log (**All**, **Bleeding**, **Start / End**, **Symptoms & mood**, **With notes**), tap to edit, delete with **Undo**, privacy notice, and **Clear all data**.
+- **Animated 3D Phase Orb Home**: Soft 3D-shaded floating orb (`CustomPainter`, 60fps offline) representing the current phase (**Cozy days**, **Fresh energy**, **Glow days**, **Peak glow**, **Wind down**).
+- **Probably Next Period & Conceive Chance**: Displays current cycle day, estimated next period date (`~14 Jan · in 6d`), fertile window dates, and concise cycle/gap/bleed stat cards.
+- **Smart Irregularity Button**: Calculated as soon as **2+ period start dates** are logged.
+  - **Irregular**: Shows a friendly **`Cycle feels off? Food & tips`** button that opens a visual **Food & rhythm** page with 3D icon badges for what to eat, daily habits, and when to talk to a doctor.
+  - **Regular**: **No button appears** — keeping Home clean and calm.
+- **Inline Calendar Inside Add / Edit**: Tapping **`Log a day`** or **`Add`** shows an inline mini-month calendar right inside the sheet so you can switch dates effortlessly.
+- **Playful Daily Check-ins**: Tag **Started!**, **Flowing**, **All done**, or **No bleeding**, plus flow, **Body clues** (cramps, pelvic pain, spotting, bloating, headache, fatigue, backache, acne, etc.), **Mood**, and a quick note — on bleeding or non-period days.
+- **Excel Export (`.xlsx`) on History**: Tap **`Save as Excel`** on the History screen to generate a real 3-sheet `.xlsx` workbook (`Daily Logs`, `Cycle Intervals`, `Summary`) locally on-device and share/save it via Android's native share sheet.
+- **Calendar & History**: 3 clean bottom tabs (**Home**, **Calendar**, **History**) with `S`/`E` badges, fertile shading, filters (**All**, **Bleed**, **Start / End**, **Feels**, **Notes**), and Undo on delete.
 
 ## Local-First & Offline Guarantees
 
 - **Storage**: On-device SQLite (`sqflite`, schema v2 with automatic migration from v1) in `menses_tracker_local.db`.
-- **No Network Permission**: `android/app/src/main/AndroidManifest.xml` does not request `android.permission.INTERNET`.
-- **No Cloud Backups**: `android:allowBackup="false"`, `android:fullBackupContent="false"`, and `android/app/src/main/res/xml/data_extraction_rules.xml` exclude app databases, files, and preferences from Android cloud backup and device transfer.
-
-## Disclaimer
-
-Cycle phase, fertile window, conception chance, and wellness tips are general educational estimates calculated locally on your device — **not** medical advice, diagnosis, treatment, or contraception.
-
-## Project Structure
-
-```text
-lib/
-├── main.dart                         # App entrypoint & SQLite wiring
-├── theme/app_theme.dart              # Warm rose / sage / amber / plum wellness theme
-├── models/menses_entry.dart          # MensesEntry v2, BleedingTag, FlowLevel, tags
-├── data/
-│   ├── cycle_repository.dart         # Abstract persistence interface
-│   ├── sqlite_cycle_repository.dart  # Local SQLite v2 implementation + v1 migration
-│   └── wellness_content.dart         # Offline phase food/habit & regularity guides
-├── utils/cycle_stats.dart            # Start/End spans, intervals, regularity, fertility
-├── screens/
-│   ├── home_shell.dart               # 4-tab shell (Home, Calendar, Care, History)
-│   ├── home_tab.dart                 # Home dashboard & intervals
-│   └── care_tab.dart                 # Offline Care & Food guide
-└── widgets/
-    ├── cycle_ring_card.dart          # CustomPainter cycle-day arc hero card
-    ├── month_calendar.dart           # S/E badges, flow, fertile window, dots
-    └── entry_editor_sheet.dart       # Daily check-in bottom sheet
-```
+- **Excel Export**: Pure-Dart `excel` + `path_provider` + `share_plus` (local file + Android share intent — zero cloud calls).
+- **Zero `INTERNET` permission** in `android/app/src/main/AndroidManifest.xml`, and `android:allowBackup="false"` + `data_extraction_rules.xml` disable Android cloud backups and device transfers.
 
 ## Running & Building
 
