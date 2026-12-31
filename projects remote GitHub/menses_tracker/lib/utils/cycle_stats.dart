@@ -106,6 +106,10 @@ class CycleSummary {
     required this.regularity,
     required this.estimatedNextStart,
     required this.daysUntilNextPeriod,
+    required this.nextFromLastPeriod,
+    required this.daysUntilNextFromLast,
+    required this.nextFromLastBasis,
+    required this.hasTwoNextDates,
     required this.currentCycleDay,
     required this.expectedCycleLength,
     required this.usingDefaultCycleLength,
@@ -130,6 +134,10 @@ class CycleSummary {
   final RegularityStatus regularity;
   final DateTime? estimatedNextStart;
   final int? daysUntilNextPeriod;
+  final DateTime? nextFromLastPeriod;
+  final int? daysUntilNextFromLast;
+  final String? nextFromLastBasis;
+  final bool hasTwoNextDates;
   final int? currentCycleDay;
   final int expectedCycleLength;
   final bool usingDefaultCycleLength;
@@ -279,6 +287,10 @@ CycleSummary computeCycleSummary(
       regularity: RegularityStatus.notEnoughData,
       estimatedNextStart: null,
       daysUntilNextPeriod: null,
+      nextFromLastPeriod: null,
+      daysUntilNextFromLast: null,
+      nextFromLastBasis: null,
+      hasTwoNextDates: false,
       currentCycleDay: null,
       expectedCycleLength: kDefaultEstimatedCycleDays,
       usingDefaultCycleLength: true,
@@ -355,6 +367,33 @@ CycleSummary computeCycleSummary(
   );
   final daysUntilNext = estimatedNext.difference(today).inDays;
 
+  DateTime? nextFromLast;
+  int? daysUntilFromLast;
+  String? nextFromLastBasis;
+  if (intervals.isNotEmpty) {
+    final latestInterval = intervals.last;
+    if (lastSpan.hasExplicitEnd) {
+      nextFromLast = DateTime(
+        lastEnd.year,
+        lastEnd.month,
+        lastEnd.day + latestInterval.gapBetweenDays + 1,
+      );
+      nextFromLastBasis = 'After ${latestInterval.gapBetweenDays}d gap';
+    } else {
+      nextFromLast = DateTime(
+        lastStart.year,
+        lastStart.month,
+        lastStart.day + latestInterval.cycleLengthDays,
+      );
+      nextFromLastBasis = 'Last ${latestInterval.cycleLengthDays}d cycle';
+    }
+    daysUntilFromLast = nextFromLast.difference(today).inDays;
+  }
+
+  final hasTwoNextDates = nextFromLast != null &&
+      lastSpan.hasExplicitEnd &&
+      (spans.length > 2 || (spans.length >= 2 && nextFromLast != estimatedNext));
+
   final rawCycleDay = today.difference(lastStart).inDays + 1;
   final currentCycleDay = rawCycleDay >= 1 ? rawCycleDay : null;
 
@@ -385,6 +424,10 @@ CycleSummary computeCycleSummary(
     regularity: regularity,
     estimatedNextStart: estimatedNext,
     daysUntilNextPeriod: daysUntilNext,
+    nextFromLastPeriod: nextFromLast,
+    daysUntilNextFromLast: daysUntilFromLast,
+    nextFromLastBasis: nextFromLastBasis,
+    hasTwoNextDates: hasTwoNextDates,
     currentCycleDay: currentCycleDay,
     expectedCycleLength: expectedCycle,
     usingDefaultCycleLength: usingDefault,
@@ -413,6 +456,10 @@ CycleSummary computeCycleSummary(
     regularity: summary.regularity,
     estimatedNextStart: summary.estimatedNextStart,
     daysUntilNextPeriod: summary.daysUntilNextPeriod,
+    nextFromLastPeriod: summary.nextFromLastPeriod,
+    daysUntilNextFromLast: summary.daysUntilNextFromLast,
+    nextFromLastBasis: summary.nextFromLastBasis,
+    hasTwoNextDates: summary.hasTwoNextDates,
     currentCycleDay: summary.currentCycleDay,
     expectedCycleLength: summary.expectedCycleLength,
     usingDefaultCycleLength: summary.usingDefaultCycleLength,

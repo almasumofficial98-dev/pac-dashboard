@@ -114,6 +114,14 @@ class ExcelExportService {
             : 'N/A',
       ),
     ]);
+    summarySheet.appendRow(<CellValue?>[
+      TextCellValue('Next Date (From Last Period)'),
+      TextCellValue(
+        summary.nextFromLastPeriod != null
+            ? formatDateKey(summary.nextFromLastPeriod!)
+            : 'N/A',
+      ),
+    ]);
 
     final encoded = excel.save();
     if (encoded == null) {

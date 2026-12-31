@@ -96,7 +96,51 @@ class HomeTab extends StatelessWidget {
                   letterSpacing: -0.8,
                 ),
               ),
-              if (nextDate != null) ...[
+              if (summary.hasTwoNextDates &&
+                  nextDate != null &&
+                  summary.nextFromLastPeriod != null) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _NextDateTile(
+                        label: 'Probable',
+                        dateText: '~${DateFormat('d MMM').format(nextDate)}',
+                        sublabel: _relativeDaysLabel(
+                          daysUntil,
+                          fallback: 'Avg ${summary.expectedCycleLength}d',
+                        ),
+                        bg: Colors.white,
+                        accent: AppColors.rose,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _NextDateTile(
+                        label: 'From last',
+                        dateText:
+                            '~${DateFormat('d MMM').format(summary.nextFromLastPeriod!)}',
+                        sublabel: _relativeDaysLabel(
+                          summary.daysUntilNextFromLast,
+                          fallback: summary.nextFromLastBasis ?? '',
+                        ),
+                        bg: Colors.white,
+                        accent: AppColors.plum,
+                      ),
+                    ),
+                  ],
+                ),
+                if (summary.nextFromLastBasis != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Avg ${summary.expectedCycleLength}d · ${summary.nextFromLastBasis}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: AppColors.mutedInk,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ] else if (nextDate != null) ...[
                 const SizedBox(height: 6),
                 Text(
                   daysUntil != null && daysUntil >= 0
@@ -414,3 +458,70 @@ class _TinyChip extends StatelessWidget {
     );
   }
 }
+
+String _relativeDaysLabel(int? days, {required String fallback}) {
+  if (days == null) return fallback;
+  if (days == 0) return 'today';
+  if (days > 0) return 'in ${days}d';
+  return '${days.abs()}d late';
+}
+
+class _NextDateTile extends StatelessWidget {
+  const _NextDateTile({
+    required this.label,
+    required this.dateText,
+    required this.sublabel,
+    required this.bg,
+    required this.accent,
+  });
+
+  final String label;
+  final String dateText;
+  final String sublabel;
+  final Color bg;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: accent.withValues(alpha: 0.28)),
+      ),
+      child: Column(
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: accent,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.3,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            dateText,
+            style: const TextStyle(
+              color: AppColors.ink,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 1),
+          Text(
+            sublabel,
+            style: const TextStyle(
+              color: AppColors.mutedInk,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+

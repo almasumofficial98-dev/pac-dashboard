@@ -268,5 +268,40 @@ void main() {
       expect(find.text('Day 1 note'), findsOneWidget);
       expect(find.text('Start · Heavy'), findsOneWidget);
     });
+
+    testWidgets('shows both Probable and From last dates when 3 starts and end dates exist', (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      // Period 1: Sep 1 -> Sep 4 (4d)
+      // Period 2: Sep 29 -> Oct 2 (28d cycle, 24d gap, 4d)
+      // Period 3: Oct 31 -> Nov 4 (32d cycle, 28d gap, 5d)
+      // Probable (avg 30d): Oct 31 + 30 = Nov 30
+      // From last (Nov 4 + 28d gap + 1): Dec 3
+      final entries = <MensesEntry>[
+        MensesEntry(date: DateTime(2026, 9, 1), isPeriod: true, bleedingTag: BleedingTag.start, flow: FlowLevel.medium),
+        MensesEntry(date: DateTime(2026, 9, 4), isPeriod: true, bleedingTag: BleedingTag.end, flow: FlowLevel.light),
+        MensesEntry(date: DateTime(2026, 9, 29), isPeriod: true, bleedingTag: BleedingTag.start, flow: FlowLevel.medium),
+        MensesEntry(date: DateTime(2026, 10, 2), isPeriod: true, bleedingTag: BleedingTag.end, flow: FlowLevel.light),
+        MensesEntry(date: DateTime(2026, 10, 31), isPeriod: true, bleedingTag: BleedingTag.start, flow: FlowLevel.heavy),
+        MensesEntry(date: DateTime(2026, 11, 4), isPeriod: true, bleedingTag: BleedingTag.end, flow: FlowLevel.spotting),
+      ];
+
+      final summary = computeCycleSummary(entries, asOfDate: DateTime(2026, 11, 10));
+      expect(summary.hasTwoNextDates, true);
+      expect(summary.estimatedNextStart, DateTime(2026, 11, 30));
+      expect(summary.nextFromLastPeriod, DateTime(2026, 12, 3));
+      expect(summary.nextFromLastBasis, 'After 28d gap');
+
+      await tester.pumpWidget(MensesTrackerApp(repository: InMemoryCycleRepository(entries)));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Probable'), findsOneWidget);
+      expect(find.text('From last'), findsOneWidget);
+      expect(find.text('~30 Nov'), findsOneWidget);
+      expect(find.text('~3 Dec'), findsOneWidget);
+    });
   });
 }
