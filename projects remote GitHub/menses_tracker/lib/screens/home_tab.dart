@@ -105,7 +105,7 @@ class HomeTab extends StatelessWidget {
                     Expanded(
                       child: _NextDateTile(
                         label: 'Probable',
-                        dateText: '~${DateFormat('d MMM').format(nextDate)}',
+                        dateText: DateFormat('dd MMM').format(nextDate),
                         sublabel: _relativeDaysLabel(
                           daysUntil,
                           fallback: 'Avg ${summary.expectedCycleLength}d',
@@ -117,12 +117,12 @@ class HomeTab extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: _NextDateTile(
-                        label: 'From last',
-                        dateText:
-                            '~${DateFormat('d MMM').format(summary.nextFromLastPeriod!)}',
+                        label: 'Last + 28d',
+                        dateText: DateFormat('dd MMM')
+                            .format(summary.nextFromLastPeriod!),
                         sublabel: _relativeDaysLabel(
                           summary.daysUntilNextFromLast,
-                          fallback: summary.nextFromLastBasis ?? '',
+                          fallback: 'Start + 28d',
                         ),
                         bg: Colors.white,
                         accent: AppColors.plum,
@@ -130,10 +130,11 @@ class HomeTab extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (summary.nextFromLastBasis != null) ...[
+                if (summary.lastPeriodStart != null) ...[
                   const SizedBox(height: 6),
                   Text(
-                    'Avg ${summary.expectedCycleLength}d · ${summary.nextFromLastBasis}',
+                    'Avg ${summary.expectedCycleLength}d · '
+                    '${DateFormat('dd MMM').format(summary.lastPeriodStart!)} + 28d',
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: AppColors.mutedInk,
                       fontWeight: FontWeight.w600,
@@ -144,8 +145,8 @@ class HomeTab extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   daysUntil != null && daysUntil >= 0
-                      ? 'Next period ~${DateFormat('d MMM').format(nextDate)} · ${daysUntil == 0 ? 'today' : 'in ${daysUntil}d'}'
-                      : 'Next period ~${DateFormat('d MMM').format(nextDate)} · ${daysUntil!.abs()}d late',
+                      ? 'Next period ${DateFormat('dd MMM').format(nextDate)} · ${daysUntil == 0 ? 'today' : 'in ${daysUntil}d'}'
+                      : 'Next period ${DateFormat('dd MMM').format(nextDate)} · ${daysUntil!.abs()}d late',
                   style: theme.textTheme.titleSmall?.copyWith(
                     color: AppColors.mutedInk,
                     fontWeight: FontWeight.w700,

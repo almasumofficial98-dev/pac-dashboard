@@ -183,7 +183,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Cycle feels off? Food & tips'), findsNothing);
-      expect(find.textContaining('Next period ~'), findsOneWidget);
+      expect(find.text('Probable'), findsOneWidget);
+      expect(find.text('Last + 28d'), findsOneWidget);
     });
 
     testWidgets('shows irregular Care button and navigates to Food & rhythm page', (tester) async {
@@ -269,7 +270,7 @@ void main() {
       expect(find.text('Start · Heavy'), findsOneWidget);
     });
 
-    testWidgets('shows both Probable and From last dates when 3 starts and end dates exist', (tester) async {
+    testWidgets('shows both Probable and Last + 28d dates when 2+ starts exist', (tester) async {
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -278,8 +279,8 @@ void main() {
       // Period 1: Sep 1 -> Sep 4 (4d)
       // Period 2: Sep 29 -> Oct 2 (28d cycle, 24d gap, 4d)
       // Period 3: Oct 31 -> Nov 4 (32d cycle, 28d gap, 5d)
-      // Probable (avg 30d): Oct 31 + 30 = Nov 30
-      // From last (Nov 4 + 28d gap + 1): Dec 3
+      // Probable (avg 30d): Oct 31 + 30 = 30 Nov
+      // Last + 28d: Oct 31 + 28 = 28 Nov
       final entries = <MensesEntry>[
         MensesEntry(date: DateTime(2026, 9, 1), isPeriod: true, bleedingTag: BleedingTag.start, flow: FlowLevel.medium),
         MensesEntry(date: DateTime(2026, 9, 4), isPeriod: true, bleedingTag: BleedingTag.end, flow: FlowLevel.light),
@@ -292,16 +293,16 @@ void main() {
       final summary = computeCycleSummary(entries, asOfDate: DateTime(2026, 11, 10));
       expect(summary.hasTwoNextDates, true);
       expect(summary.estimatedNextStart, DateTime(2026, 11, 30));
-      expect(summary.nextFromLastPeriod, DateTime(2026, 12, 3));
-      expect(summary.nextFromLastBasis, 'After 28d gap');
+      expect(summary.nextFromLastPeriod, DateTime(2026, 11, 28));
+      expect(summary.nextFromLastBasis, 'Start + 28d');
 
       await tester.pumpWidget(MensesTrackerApp(repository: InMemoryCycleRepository(entries)));
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Probable'), findsOneWidget);
-      expect(find.text('From last'), findsOneWidget);
-      expect(find.text('~30 Nov'), findsOneWidget);
-      expect(find.text('~3 Dec'), findsOneWidget);
+      expect(find.text('Last + 28d'), findsOneWidget);
+      expect(find.text('30 Nov'), findsOneWidget);
+      expect(find.text('28 Nov'), findsOneWidget);
     });
 
     test('never turns an explicit End tag into a Start even after >14 days', () {
@@ -310,6 +311,8 @@ void main() {
       // Clean gap Nov 7 -> Dec 14 = 38d
       // Dec 15 (Start) -> Dec 22 (End) = 8d bleeding span
       // Start-to-start cycle = 76d (NOT split into 37d and 39d!)
+      // Probable = Dec 15 + 76d = Mar 1, 2027
+      // Last + 28d = Dec 15 + 28d = Jan 12, 2027
       final entries = <MensesEntry>[
         MensesEntry(date: DateTime(2026, 9, 30), isPeriod: true, bleedingTag: BleedingTag.start, flow: FlowLevel.medium),
         MensesEntry(date: DateTime(2026, 11, 6), isPeriod: true, bleedingTag: BleedingTag.end, flow: FlowLevel.medium),
@@ -329,8 +332,8 @@ void main() {
       expect(summary.averageGapBetweenPeriods, 38);
       expect(summary.currentCycleDay, 17);
       expect(summary.estimatedNextStart, DateTime(2027, 3, 1));
-      expect(summary.nextFromLastPeriod, DateTime(2027, 1, 30));
-      expect(summary.daysUntilNextFromLast, 30);
+      expect(summary.nextFromLastPeriod, DateTime(2027, 1, 12));
+      expect(summary.daysUntilNextFromLast, 12);
       expect(summary.hasTwoNextDates, true);
       expect(summary.isIrregular, true);
     });

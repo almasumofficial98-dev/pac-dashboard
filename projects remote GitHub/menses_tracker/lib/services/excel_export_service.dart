@@ -115,7 +115,7 @@ class ExcelExportService {
       ),
     ]);
     summarySheet.appendRow(<CellValue?>[
-      TextCellValue('Next Date (From Last Period)'),
+      TextCellValue('Next Date (Last Start + 28d)'),
       TextCellValue(
         summary.nextFromLastPeriod != null
             ? formatDateKey(summary.nextFromLastPeriod!)

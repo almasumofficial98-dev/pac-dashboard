@@ -379,29 +379,18 @@ CycleSummary computeCycleSummary(
   DateTime? nextFromLast;
   int? daysUntilFromLast;
   String? nextFromLastBasis;
-  if (intervals.isNotEmpty) {
-    final latestInterval = intervals.last;
-    if (lastSpan.hasExplicitEnd) {
-      nextFromLast = DateTime(
-        lastEnd.year,
-        lastEnd.month,
-        lastEnd.day + latestInterval.gapBetweenDays + 1,
-      );
-      nextFromLastBasis = 'After ${latestInterval.gapBetweenDays}d gap';
-    } else {
-      nextFromLast = DateTime(
-        lastStart.year,
-        lastStart.month,
-        lastStart.day + latestInterval.cycleLengthDays,
-      );
-      nextFromLastBasis = 'Last ${latestInterval.cycleLengthDays}d cycle';
-    }
+  if (lastSpan.hasExplicitStart || spans.isNotEmpty) {
+    nextFromLast = DateTime(
+      lastStart.year,
+      lastStart.month,
+      lastStart.day + kDefaultEstimatedCycleDays,
+    );
+    nextFromLastBasis = 'Start + ${kDefaultEstimatedCycleDays}d';
     daysUntilFromLast = _daysBetween(today, nextFromLast);
   }
 
-  final hasTwoNextDates = nextFromLast != null &&
-      lastSpan.hasExplicitEnd &&
-      (spans.length > 2 || (spans.length >= 2 && nextFromLast != estimatedNext));
+  final hasTwoNextDates =
+      nextFromLast != null && avgCycleLength != null && intervals.isNotEmpty;
 
   final rawCycleDay = _daysBetween(lastStart, today) + 1;
   final currentCycleDay = rawCycleDay >= 1 ? rawCycleDay : null;
