@@ -1,53 +1,64 @@
-# CycleNote (Menses Tracker)
+# CycleNote
 
-A basic, **Android-only**, **completely local-first** Flutter app for tracking menstrual dates and personal notes. No cloud, no accounts, no analytics, and no internet permission in the release app.
+A calm, **Android-only**, **completely local-first** Flutter women's health & menses tracker. No cloud, no accounts, no analytics, and zero `INTERNET` permission in the release APK.
 
 ## Features
 
-- **Calendar View**: Monthly calendar with flow-intensity shading (Spotting, Light, Medium, Heavy) and dot indicators for dates that have notes.
-- **Quick Logging**: Tap any date (or the **Log day** button) to mark/unmark a menses day, optionally select flow intensity, and add a personal note. You can also save note-only days.
-- **Local Summary**: Shows last period start, average cycle length, average period length, and a simple estimated next start calculated strictly from on-device entries.
-- **History & Filters**: Chronological list with **All**, **Menses**, and **With notes** filters, tap-to-edit, and delete with **Undo**.
-- **Privacy Controls**: In-app privacy notice and **Clear all data** option in the menu.
+- **Home Dashboard**:
+  - Hero cycle-day progress ring showing the current **cycle day**, estimated **phase** (Menstrual, Follicular, Fertile window, Ovulation window, Luteal), **conception chance estimate**, and **countdown to next period**.
+  - **Metrics row**: Average cycle length (start-to-start), average **middle gap** between periods, and average bleeding duration.
+  - **Regularity status** & **Recent cycle intervals** showing each period stretch and the clean gap in between.
+  - **Today's check-in** card and a phase-aware **What to eat & do today** preview.
+- **Explicit Start & End of Bleeding Tags**:
+  - Mark any day as **No bleeding**, **Start of bleeding** (`S`), **Ongoing bleeding**, or **End of bleeding** (`E`), plus optional flow intensity (**Spotting, Light, Medium, Heavy**).
+- **Non-Period Days, Symptoms & Mood**:
+  - Track symptoms (**Cramps, Pelvic pain, Spotting, Bloating, Headache, Fatigue, Backache, Tender breasts, Nausea, Acne**), moods (**Calm, Happy, Energetic, Sensitive, Irritable, Anxious, Low, Tired**), and personal notes on **any** day.
+- **Calendar**:
+  - Monthly view with `S`/`E` start & end badges, flow-intensity fills, soft sage **fertile/ovulation** shading, and symptom/mood/note dots.
+- **Care & Food (100% Offline)**:
+  - Phase-tailored **what to eat** and **what to do** guides, practical **irregular cycle support** habits, and a clear **when to check with a doctor** list — bundled offline with zero network calls.
+- **History & Privacy**:
+  - Filterable log (**All**, **Bleeding**, **Start / End**, **Symptoms & mood**, **With notes**), tap to edit, delete with **Undo**, privacy notice, and **Clear all data**.
 
 ## Local-First & Offline Guarantees
 
-- **Storage**: On-device SQLite (`sqflite`) saved to `menses_tracker_local.db` in app-private storage.
-- **No Network Permission**: `android/app/src/main/AndroidManifest.xml` does not request `android.permission.INTERNET` (only Flutter's default `debug`/`profile` manifests include it for hot reload/DevTools).
-- **No Cloud Backups**: `android:allowBackup="false"`, `android:fullBackupContent="false"`, and `android/app/src/main/res/xml/data_extraction_rules.xml` exclude app databases and files from Android cloud backup and device transfer.
-- **Zero Cloud Dependencies**: Uses only `sqflite`, `path`, and `intl`.
+- **Storage**: On-device SQLite (`sqflite`, schema v2 with automatic migration from v1) in `menses_tracker_local.db`.
+- **No Network Permission**: `android/app/src/main/AndroidManifest.xml` does not request `android.permission.INTERNET`.
+- **No Cloud Backups**: `android:allowBackup="false"`, `android:fullBackupContent="false"`, and `android/app/src/main/res/xml/data_extraction_rules.xml` exclude app databases, files, and preferences from Android cloud backup and device transfer.
+
+## Disclaimer
+
+Cycle phase, fertile window, conception chance, and wellness tips are general educational estimates calculated locally on your device — **not** medical advice, diagnosis, treatment, or contraception.
 
 ## Project Structure
 
 ```text
 lib/
-├── main.dart                         # App theme and SQLite repository wiring
-├── models/
-│   └── menses_entry.dart             # Entry model, FlowLevel enum, date key helpers
+├── main.dart                         # App entrypoint & SQLite wiring
+├── theme/app_theme.dart              # Warm rose / sage / amber / plum wellness theme
+├── models/menses_entry.dart          # MensesEntry v2, BleedingTag, FlowLevel, tags
 ├── data/
-│   ├── cycle_repository.dart         # Abstract persistence contract
-│   └── sqlite_cycle_repository.dart  # Local SQLite implementation
-├── utils/
-│   └── cycle_stats.dart              # Period span grouping & summary calculation
+│   ├── cycle_repository.dart         # Abstract persistence interface
+│   ├── sqlite_cycle_repository.dart  # Local SQLite v2 implementation + v1 migration
+│   └── wellness_content.dart         # Offline phase food/habit & regularity guides
+├── utils/cycle_stats.dart            # Start/End spans, intervals, regularity, fertility
 ├── screens/
-│   └── home_shell.dart               # Calendar & History tabs, privacy menu
+│   ├── home_shell.dart               # 4-tab shell (Home, Calendar, Care, History)
+│   ├── home_tab.dart                 # Home dashboard & intervals
+│   └── care_tab.dart                 # Offline Care & Food guide
 └── widgets/
-    ├── month_calendar.dart           # Interactive monthly calendar grid
-    └── entry_editor_sheet.dart       # Bottom sheet to add/edit/delete a date
+    ├── cycle_ring_card.dart          # CustomPainter cycle-day arc hero card
+    ├── month_calendar.dart           # S/E badges, flow, fertile window, dots
+    └── entry_editor_sheet.dart       # Daily check-in bottom sheet
 ```
 
 ## Running & Building
 
-Run commands from this folder (`projects remote GitHub/menses_tracker/`):
+Run inside `projects remote GitHub/menses_tracker/`:
 
 ```bash
 flutter pub get
 flutter analyze
 flutter test
-
-# Run on a connected Android device or emulator
-flutter run
-
-# Build a release APK (no INTERNET permission)
 flutter build apk --release
 ```

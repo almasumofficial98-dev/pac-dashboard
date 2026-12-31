@@ -1,7 +1,8 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/menses_entry.dart';
+import '../theme/app_theme.dart';
 
 /// Result returned when closing [EntryEditorSheet].
 class EntrySheetResult {
@@ -14,7 +15,8 @@ class EntrySheetResult {
   final bool deleted;
 }
 
-/// Bottom sheet to create, update, or delete a single date's menses & note data.
+/// Bottom sheet to create, update, or delete one day's bleeding tag, flow,
+/// symptoms, mood check-in, and personal note.
 class EntryEditorSheet extends StatefulWidget {
   const EntryEditorSheet({
     super.key,
@@ -38,6 +40,7 @@ class EntryEditorSheet extends StatefulWidget {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
+      backgroundColor: AppColors.surface,
       builder: (context) => EntryEditorSheet(
         initialDate: date,
         existingEntry: existingEntry,
@@ -52,8 +55,10 @@ class EntryEditorSheet extends StatefulWidget {
 
 class _EntryEditorSheetState extends State<EntryEditorSheet> {
   late DateTime _date;
-  late bool _isPeriod;
+  late BleedingTag _bleedingTag;
   late FlowLevel _flow;
+  late Set<String> _symptoms;
+  late Set<String> _moods;
   late final TextEditingController _noteController;
   String? _validationMessage;
 
@@ -69,10 +74,12 @@ class _EntryEditorSheetState extends State<EntryEditorSheet> {
     super.initState();
     final existing = widget.existingEntry;
     _date = normalizeDate(existing?.date ?? widget.initialDate);
-    _isPeriod = existing?.isPeriod ?? true;
+    _bleedingTag = existing?.bleedingTag ?? BleedingTag.none;
     _flow = existing != null && existing.flow != FlowLevel.none
         ? existing.flow
         : FlowLevel.medium;
+    _symptoms = Set<String>.from(existing?.symptoms ?? const <String>[]);
+    _moods = Set<String>.from(existing?.moods ?? const <String>[]);
     _noteController = TextEditingController(text: existing?.note ?? '');
   }
 
@@ -96,9 +103,12 @@ class _EntryEditorSheetState extends State<EntryEditorSheet> {
 
   void _save() {
     final note = _noteController.text.trim();
-    if (!_isPeriod && note.isEmpty) {
+    final isPeriod = _bleedingTag.isBleeding;
+
+    if (!isPeriod && _symptoms.isEmpty && _moods.isEmpty && note.isEmpty) {
       setState(() {
-        _validationMessage = 'Turn on Menses day or add a note before saving.';
+        _validationMessage =
+            'Select a bleeding tag, symptom, mood, or add a note before saving.';
       });
       return;
     }
@@ -106,8 +116,11 @@ class _EntryEditorSheetState extends State<EntryEditorSheet> {
     final entry = MensesEntry(
       id: widget.existingEntry?.id,
       date: _date,
-      isPeriod: _isPeriod,
-      flow: _isPeriod ? _flow : FlowLevel.none,
+      isPeriod: isPeriod,
+      bleedingTag: _bleedingTag,
+      flow: isPeriod ? _flow : FlowLevel.none,
+      symptoms: _symptoms.toList()..sort(),
+      moods: _moods.toList()..sort(),
       note: note,
     );
     Navigator.of(context).pop(EntrySheetResult.saved(entry));
@@ -116,107 +129,219 @@ class _EntryEditorSheetState extends State<EntryEditorSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final isBleeding = _bleedingTag.isBleeding;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
-      child: SingleChildScrollView(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.86,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.existingEntry == null ? 'Log day' : 'Edit day',
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                widget.existingEntry == null
+                                    ? 'Daily check-in'
+                                    : 'Edit day',
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                DateFormat('EEEE, d MMMM yyyy').format(_date),
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: AppColors.mutedInk,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
+                        if (widget.allowDateChange)
+                          TextButton.icon(
+                            onPressed: _pickDate,
+                            icon: const Icon(Icons.calendar_today, size: 16),
+                            label: const Text('Change'),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Bleeding tag',
+                      style: theme.textTheme.labelLarge
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: BleedingTag.values.map((tag) {
+                        final selected = _bleedingTag == tag;
+                        return ChoiceChip(
+                          label: Text(tag.label),
+                          selected: selected,
+                          selectedColor: tag.isBleeding
+                              ? AppColors.roseSoft
+                              : AppColors.sageSoft,
+                          labelStyle: TextStyle(
+                            color: selected
+                                ? (tag.isBleeding
+                                    ? AppColors.roseDark
+                                    : AppColors.sage)
+                                : AppColors.ink,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
+                          ),
+                          onSelected: (_) {
+                            setState(() {
+                              _bleedingTag = tag;
+                              _validationMessage = null;
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    if (isBleeding) ...[
+                      const SizedBox(height: 16),
+                      Text(
+                        'Flow intensity',
+                        style: theme.textTheme.labelLarge
+                            ?.copyWith(fontWeight: FontWeight.w700),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        DateFormat('EEEE, d MMMM yyyy').format(_date),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: _selectableFlows.map((level) {
+                          final selected = _flow == level;
+                          return ChoiceChip(
+                            label: Text(level.label),
+                            selected: selected,
+                            onSelected: (_) => setState(() => _flow = level),
+                          );
+                        }).toList(),
                       ),
                     ],
-                  ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Symptoms (bleeding or non-period days)',
+                      style: theme.textTheme.labelLarge
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: kSymptomOptions.map((symptom) {
+                        final selected = _symptoms.contains(symptom);
+                        return FilterChip(
+                          label: Text(symptom),
+                          selected: selected,
+                          selectedColor: AppColors.amberSoft,
+                          checkmarkColor: AppColors.amber,
+                          labelStyle: TextStyle(
+                            color: selected ? AppColors.amber : AppColors.ink,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
+                          ),
+                          onSelected: (value) {
+                            setState(() {
+                              if (value) {
+                                _symptoms.add(symptom);
+                              } else {
+                                _symptoms.remove(symptom);
+                              }
+                              _validationMessage = null;
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Mood',
+                      style: theme.textTheme.labelLarge
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: kMoodOptions.map((mood) {
+                        final selected = _moods.contains(mood);
+                        return FilterChip(
+                          label: Text(mood),
+                          selected: selected,
+                          selectedColor: AppColors.plumSoft,
+                          checkmarkColor: AppColors.plum,
+                          labelStyle: TextStyle(
+                            color: selected ? AppColors.plum : AppColors.ink,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
+                          ),
+                          onSelected: (value) {
+                            setState(() {
+                              if (value) {
+                                _moods.add(mood);
+                              } else {
+                                _moods.remove(mood);
+                              }
+                              _validationMessage = null;
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _noteController,
+                      maxLines: 3,
+                      minLines: 2,
+                      textCapitalization: TextCapitalization.sentences,
+                      onChanged: (_) {
+                        if (_validationMessage != null) {
+                          setState(() => _validationMessage = null);
+                        }
+                      },
+                      decoration: InputDecoration(
+                        labelText: 'Personal note',
+                        hintText: 'Anything else to remember about today...',
+                        alignLabelWithHint: true,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                if (widget.allowDateChange)
-                  TextButton.icon(
-                    onPressed: _pickDate,
-                    icon: const Icon(Icons.calendar_today, size: 16),
-                    label: const Text('Change'),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            SwitchListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-                side: BorderSide(color: scheme.outlineVariant),
               ),
-              title: const Text('Menses day'),
-              subtitle: const Text('Mark bleeding or spotting for this date'),
-              value: _isPeriod,
-              onChanged: (value) {
-                setState(() {
-                  _isPeriod = value;
-                  _validationMessage = null;
-                });
-              },
             ),
-            if (_isPeriod) ...[
-              const SizedBox(height: 16),
+            if (_validationMessage != null) ...[
+              const SizedBox(height: 10),
               Text(
-                'Flow (optional)',
-                style: theme.textTheme.labelLarge?.copyWith(
+                _validationMessage!,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: _selectableFlows.map((level) {
-                  final selected = _flow == level;
-                  return ChoiceChip(
-                    label: Text(level.label),
-                    selected: selected,
-                    onSelected: (_) => setState(() => _flow = level),
-                  );
-                }).toList(),
-              ),
             ],
-            const SizedBox(height: 16),
-            TextField(
-              controller: _noteController,
-              maxLines: 4,
-              minLines: 2,
-              textCapitalization: TextCapitalization.sentences,
-              onChanged: (_) {
-                if (_validationMessage != null) {
-                  setState(() => _validationMessage = null);
-                }
-              },
-              decoration: InputDecoration(
-                labelText: 'Note',
-                hintText: 'Symptoms, mood, cramps, medication, or reminders...',
-                alignLabelWithHint: true,
-                errorText: _validationMessage,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
             Row(
               children: [
                 if (widget.existingEntry != null) ...[
@@ -225,8 +350,10 @@ class _EntryEditorSheetState extends State<EntryEditorSheet> {
                       Navigator.of(context).pop(const EntrySheetResult.deleted());
                     },
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: scheme.error,
-                      side: BorderSide(color: scheme.error.withValues(alpha: 0.5)),
+                      foregroundColor: theme.colorScheme.error,
+                      side: BorderSide(
+                        color: theme.colorScheme.error.withValues(alpha: 0.45),
+                      ),
                     ),
                     icon: const Icon(Icons.delete_outline, size: 18),
                     label: const Text('Delete'),
