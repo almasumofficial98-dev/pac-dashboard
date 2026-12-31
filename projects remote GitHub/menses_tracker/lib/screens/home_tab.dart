@@ -198,6 +198,7 @@ class HomeTab extends StatelessWidget {
           const SizedBox(height: 14),
           _IrregularCareButton(
             variationDays: summary.cycleVariationDays,
+            averageCycleLength: summary.averageCycleLength,
             onTap: onOpenCarePage,
           ),
         ],
@@ -293,14 +294,22 @@ class HomeTab extends StatelessWidget {
 class _IrregularCareButton extends StatelessWidget {
   const _IrregularCareButton({
     required this.variationDays,
+    required this.averageCycleLength,
     required this.onTap,
   });
 
   final int? variationDays;
+  final int? averageCycleLength;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final subtitle = (variationDays != null && variationDays! > 0)
+        ? '${variationDays}d swing · Tap to see what helps'
+        : averageCycleLength != null
+            ? '${averageCycleLength}d cycle · Tap to see what helps'
+            : 'Tap to see what helps';
+
     return Material(
       color: AppColors.amberSoft,
       borderRadius: BorderRadius.circular(24),
@@ -334,15 +343,14 @@ class _IrregularCareButton extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    if (variationDays != null && variationDays! > 0)
-                      Text(
-                        '${variationDays}d swing · Tap to see what helps',
-                        style: const TextStyle(
-                          color: AppColors.amber,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        color: AppColors.amber,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
                       ),
+                    ),
                   ],
                 ),
               ),

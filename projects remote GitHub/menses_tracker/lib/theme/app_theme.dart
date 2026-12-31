@@ -79,7 +79,17 @@ ThemeData buildAppTheme() {
       side: const BorderSide(color: AppColors.border),
       backgroundColor: AppColors.surface,
       selectedColor: AppColors.roseSoft,
-      labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+      checkmarkColor: AppColors.roseDark,
+      labelStyle: const TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        color: AppColors.ink,
+      ),
+      secondaryLabelStyle: const TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+        color: AppColors.roseDark,
+      ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(

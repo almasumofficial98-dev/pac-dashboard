@@ -303,5 +303,36 @@ void main() {
       expect(find.text('~30 Nov'), findsOneWidget);
       expect(find.text('~3 Dec'), findsOneWidget);
     });
+
+    test('never turns an explicit End tag into a Start even after >14 days', () {
+      // Exact scenario from user screenshots:
+      // Sep 30 (Start) -> Nov 6 (End) = 38d bleeding span
+      // Clean gap Nov 7 -> Dec 14 = 38d
+      // Dec 15 (Start) -> Dec 22 (End) = 8d bleeding span
+      // Start-to-start cycle = 76d (NOT split into 37d and 39d!)
+      final entries = <MensesEntry>[
+        MensesEntry(date: DateTime(2026, 9, 30), isPeriod: true, bleedingTag: BleedingTag.start, flow: FlowLevel.medium),
+        MensesEntry(date: DateTime(2026, 11, 6), isPeriod: true, bleedingTag: BleedingTag.end, flow: FlowLevel.medium),
+        MensesEntry(date: DateTime(2026, 12, 15), isPeriod: true, bleedingTag: BleedingTag.start, flow: FlowLevel.medium),
+        MensesEntry(date: DateTime(2026, 12, 22), isPeriod: true, bleedingTag: BleedingTag.end, flow: FlowLevel.medium),
+      ];
+
+      final summary = computeCycleSummary(entries, asOfDate: DateTime(2026, 12, 31));
+      expect(summary.spans.length, 2);
+      expect(summary.spans[0].start, DateTime(2026, 9, 30));
+      expect(summary.spans[0].end, DateTime(2026, 11, 6));
+      expect(summary.spans[0].lengthDays, 38);
+      expect(summary.spans[1].start, DateTime(2026, 12, 15));
+      expect(summary.spans[1].end, DateTime(2026, 12, 22));
+      expect(summary.spans[1].lengthDays, 8);
+      expect(summary.averageCycleLength, 76);
+      expect(summary.averageGapBetweenPeriods, 38);
+      expect(summary.currentCycleDay, 17);
+      expect(summary.estimatedNextStart, DateTime(2027, 3, 1));
+      expect(summary.nextFromLastPeriod, DateTime(2027, 1, 30));
+      expect(summary.daysUntilNextFromLast, 30);
+      expect(summary.hasTwoNextDates, true);
+      expect(summary.isIrregular, true);
+    });
   });
 }

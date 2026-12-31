@@ -489,9 +489,21 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Widget _filterChip(String label, _HistoryFilter filter) {
+    final selected = _historyFilter == filter;
     return ChoiceChip(
       label: Text(label),
-      selected: _historyFilter == filter,
+      selected: selected,
+      selectedColor: AppColors.roseSoft,
+      backgroundColor: AppColors.surface,
+      checkmarkColor: AppColors.roseDark,
+      side: BorderSide(
+        color: selected ? AppColors.rose : AppColors.border,
+      ),
+      labelStyle: TextStyle(
+        fontSize: 13,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+        color: selected ? AppColors.roseDark : AppColors.ink,
+      ),
       onSelected: (_) => setState(() => _historyFilter = filter),
     );
   }

@@ -60,7 +60,7 @@ class PeriodSpan {
   final bool hasExplicitEnd;
 
   /// Inclusive calendar span in days from [start] to [end].
-  int get lengthDays => end.difference(start).inDays + 1;
+  int get lengthDays => _daysBetween(start, end) + 1;
 }
 
 /// Interval details between two consecutive logged periods.
@@ -205,6 +205,13 @@ class CycleSummary {
   }
 }
 
+/// Computes exact calendar days from [from] to [to] independent of DST/timezones.
+int _daysBetween(DateTime from, DateTime to) {
+  final a = DateTime.utc(from.year, from.month, from.day);
+  final b = DateTime.utc(to.year, to.month, to.day);
+  return b.difference(a).inDays;
+}
+
 /// Groups bleeding entries into chronological [PeriodSpan] records,
 /// honoring explicit [BleedingTag.start] and [BleedingTag.end] markers.
 List<PeriodSpan> extractPeriodSpans(Iterable<MensesEntry> entries) {
@@ -222,9 +229,11 @@ List<PeriodSpan> extractPeriodSpans(Iterable<MensesEntry> entries) {
 
   for (var i = 1; i < periodEntries.length; i++) {
     final entry = periodEntries[i];
-    final gap = entry.date.difference(currentEnd).inDays;
+    final gap = _daysBetween(currentEnd, entry.date);
 
-    final closesOpenSpan = !hasEnd && entry.isBleedingEnd && gap <= 14;
+    // An explicit End tag always closes the preceding open span so it is never
+    // misinterpreted as the start of a new period.
+    final closesOpenSpan = !hasEnd && entry.isBleedingEnd;
     final startNewSpan =
         entry.isBleedingStart ||
         hasEnd ||
@@ -317,8 +326,8 @@ CycleSummary computeCycleSummary(
   for (var i = 1; i < spans.length; i++) {
     final prev = spans[i - 1];
     final next = spans[i];
-    final cycleLen = next.start.difference(prev.start).inDays;
-    final gapBetween = next.start.difference(prev.end).inDays - 1;
+    final cycleLen = _daysBetween(prev.start, next.start);
+    final gapBetween = _daysBetween(prev.end, next.start) - 1;
     if (cycleLen > 0) {
       intervals.add(
         CycleInterval(
@@ -365,7 +374,7 @@ CycleSummary computeCycleSummary(
     lastStart.month,
     lastStart.day + expectedCycle,
   );
-  final daysUntilNext = estimatedNext.difference(today).inDays;
+  final daysUntilNext = _daysBetween(today, estimatedNext);
 
   DateTime? nextFromLast;
   int? daysUntilFromLast;
@@ -387,14 +396,14 @@ CycleSummary computeCycleSummary(
       );
       nextFromLastBasis = 'Last ${latestInterval.cycleLengthDays}d cycle';
     }
-    daysUntilFromLast = nextFromLast.difference(today).inDays;
+    daysUntilFromLast = _daysBetween(today, nextFromLast);
   }
 
   final hasTwoNextDates = nextFromLast != null &&
       lastSpan.hasExplicitEnd &&
       (spans.length > 2 || (spans.length >= 2 && nextFromLast != estimatedNext));
 
-  final rawCycleDay = today.difference(lastStart).inDays + 1;
+  final rawCycleDay = _daysBetween(lastStart, today) + 1;
   final currentCycleDay = rawCycleDay >= 1 ? rawCycleDay : null;
 
   final ovulationDate = DateTime(
